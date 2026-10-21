@@ -45,7 +45,9 @@ export default function Navbar({
   isDesktopMode,
   onToggleDesktopMode,
   syncState,
-  onRetrySync
+  onRetrySync,
+  uiLayout = 'cockpit',
+  onToggleUiLayout
 }) {
   const [isUndoOpen, setIsUndoOpen] = useState(false);
   const undoRef = useRef(null);
@@ -135,6 +137,16 @@ export default function Navbar({
 
             {/* Mobile Quick Action Buttons */}
             <div className="flex items-center gap-2 md:hidden">
+              {/* Mobile UI Layout Toggle */}
+              <button
+                onClick={onToggleUiLayout}
+                title="Switch to Todoist Productivity View"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#dc4c3e]/20 text-[#dc4c3e] border border-[#dc4c3e]/50 hover:bg-[#dc4c3e]/30 transition-all cursor-pointer"
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span className="text-[11px]">Todoist</span>
+              </button>
+
               <button
                 onClick={onToggleDesktopMode}
                 title={isDesktopMode ? 'Switch to Fluid Mobile View' : 'Switch to Desktop Scaling View'}
@@ -197,8 +209,18 @@ export default function Navbar({
             })}
           </nav>
 
-        {/* Right Side on Desktop: Controls (Desktop Toggle + Undo Button + Sign Out + Far Right + Task Pill) */}
+        {/* Right Side on Desktop: Controls (UI Switcher + Desktop Toggle + Undo Button + Sign Out + Far Right + Task Pill) */}
         <div className="hidden md:flex items-center gap-2 relative">
+          {/* UI Layout Switcher Button */}
+          <button
+            onClick={onToggleUiLayout}
+            title="Switch to Todoist Productivity View (Linear List + Sidebar)"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#dc4c3e]/15 hover:bg-[#dc4c3e]/25 text-[#f28b82] border border-[#dc4c3e]/40 shadow-sm transition-all cursor-pointer"
+          >
+            <CheckSquare className="w-3.5 h-3.5 text-[#dc4c3e]" />
+            <span>Todoist UI</span>
+          </button>
+
           <button
             onClick={onToggleDesktopMode}
             title={

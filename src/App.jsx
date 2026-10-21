@@ -9,6 +9,7 @@ import TaskPromotionModal from './components/TaskPromotionModal';
 import TaskEditModal from './components/TaskEditModal';
 import ProjectEditModal from './components/ProjectEditModal';
 import AuthModal from './components/AuthModal';
+import TodoistView from './components/todoist/TodoistView';
 import { AlertCircle, RefreshCw, Plus } from 'lucide-react';
 import {
   fetchAllTasksFromGitHub,
@@ -49,6 +50,40 @@ export default function App() {
       return next;
     });
   };
+
+  // UI Layout & Theme State
+  const [uiLayout, setUiLayout] = useState(() => {
+    return localStorage.getItem('vault_ui_layout') || 'cockpit';
+  });
+
+  const [uiTheme, setUiTheme] = useState(() => {
+    return localStorage.getItem('vault_ui_theme') || 'todoist-dark';
+  });
+
+  const handleToggleUiLayout = () => {
+    setUiLayout((prev) => {
+      const next = prev === 'cockpit' ? 'todoist' : 'cockpit';
+      localStorage.setItem('vault_ui_layout', next);
+      return next;
+    });
+  };
+
+  const handleChangeTheme = (themeName) => {
+    setUiTheme(themeName);
+    localStorage.setItem('vault_ui_theme', themeName);
+  };
+
+  // Global keyboard shortcut: Alt+U or Ctrl+Shift+U to toggle UI layout
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.altKey && e.key.toLowerCase() === 'u') || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'u')) {
+        e.preventDefault();
+        handleToggleUiLayout();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const [isQuickTaskOpen, setIsQuickTaskOpen] = useState(false);
   const [quickTaskProject, setQuickTaskProject] = useState('General');
@@ -500,99 +535,132 @@ export default function App() {
   if (!existingProjects.includes('General')) existingProjects.unshift('General');
 
   return (
-    <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white w-full ${isDesktopMode ? 'overflow-x-auto' : 'overflow-x-hidden max-w-full'}`}>
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        onOpenQuickTask={() => handleOpenQuickTaskWithProject('General')}
-        isWsConnected={!isLoading}
-        taskCount={tasks.length}
-        undoHistory={undoHistory}
-        onUndoSpecific={handleUndoSpecific}
-        onUndoLatest={handleUndoLatest}
-        onClearUndoHistory={handleClearUndoHistory}
-        onSignOut={handleSignOut}
-        authInfo={authInfo}
-        isDesktopMode={isDesktopMode}
-        onToggleDesktopMode={handleToggleDesktopMode}
-        syncState={syncState}
-        onRetrySync={handleRetrySync}
-      />
-
-      {/* Main View Area */}
-      <main
-        className={
-          isDesktopMode
-            ? 'flex-1 min-w-[1280px] w-full mx-auto p-6 flex flex-col overflow-x-auto'
-            : 'flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col'
-        }
-      >
-        {/* Loading Bar */}
-        {isLoading && (
-          <div className="mb-4 p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl flex items-center justify-between text-indigo-300 text-sm animate-pulse">
-            <div className="flex items-center gap-2">
-              <RefreshCw className="w-4 h-4 animate-spin" />
-              <span>
-                {isLocalServer
-                  ? 'Fetching tasks from local vault...'
-                  : `Fetching vault tasks from GitHub (${authInfo?.owner || ''}/${authInfo?.repo || ''})...`}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Fetch Error Banner */}
-        {fetchError && (
-          <div className="mb-4 p-4 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center justify-between text-rose-200 text-sm">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
-              <span>{fetchError}</span>
-            </div>
-            <button
-              onClick={fetchTasksFromGitHub}
-              className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {activeTab === 'cockpit' && (
-          <DailyCockpitView
-            tasks={tasks}
-            onUpdateStatus={handleUpdateStatus}
-            onUpdateTask={handleUpdateTask}
-            onEditTask={setEditingTaskItem}
-            onPromoteTask={setPromoteTaskItem}
+    <div
+      className={
+        uiLayout === 'todoist'
+          ? `h-screen flex flex-col font-sans antialiased overflow-hidden w-full ${
+              uiTheme === 'todoist-light'
+                ? 'bg-white text-gray-900 selection:bg-red-200'
+                : uiTheme === 'vault-dark'
+                ? 'bg-slate-950 text-slate-100 selection:bg-indigo-500'
+                : 'bg-[#1f1f1f] text-[#dedede] selection:bg-[#dc4c3e]/30'
+            }`
+          : `min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white w-full ${
+              isDesktopMode ? 'overflow-x-auto' : 'overflow-x-hidden max-w-full'
+            }`
+      }
+    >
+      {uiLayout === 'todoist' ? (
+        <TodoistView
+          tasks={tasks}
+          onUpdateStatus={handleUpdateStatus}
+          onUpdateTask={handleUpdateTask}
+          onCreateTask={handleCreateTask}
+          onEditTask={setEditingTaskItem}
+          onOpenQuickTask={() => handleOpenQuickTaskWithProject('General')}
+          onToggleUiMode={handleToggleUiLayout}
+          theme={uiTheme}
+          onChangeTheme={handleChangeTheme}
+          syncState={syncState}
+        />
+      ) : (
+        <>
+          <Navbar
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            onOpenQuickTask={() => handleOpenQuickTaskWithProject('General')}
+            isWsConnected={!isLoading}
+            taskCount={tasks.length}
+            undoHistory={undoHistory}
+            onUndoSpecific={handleUndoSpecific}
+            onUndoLatest={handleUndoLatest}
+            onClearUndoHistory={handleClearUndoHistory}
+            onSignOut={handleSignOut}
+            authInfo={authInfo}
+            isDesktopMode={isDesktopMode}
+            onToggleDesktopMode={handleToggleDesktopMode}
+            syncState={syncState}
+            onRetrySync={handleRetrySync}
+            uiLayout={uiLayout}
+            onToggleUiLayout={handleToggleUiLayout}
           />
-        )}
 
-        {activeTab === 'projects' && (
-          <ProjectBreakdownView
-            tasks={tasks}
-            onUpdateStatus={handleUpdateStatus}
-            onEditTask={setEditingTaskItem}
-            onOpenQuickTaskWithProject={handleOpenQuickTaskWithProject}
-            onOpenProjectEdit={setEditingProjectName}
-          />
-        )}
+          {/* Main View Area */}
+          <main
+            className={
+              isDesktopMode
+                ? 'flex-1 min-w-[1280px] w-full mx-auto p-6 flex flex-col overflow-x-auto'
+                : 'flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col'
+            }
+          >
+            {/* Loading Bar */}
+            {isLoading && (
+              <div className="mb-4 p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl flex items-center justify-between text-indigo-300 text-sm animate-pulse">
+                <div className="flex items-center gap-2">
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>
+                    {isLocalServer
+                      ? 'Fetching tasks from local vault...'
+                      : `Fetching vault tasks from GitHub (${authInfo?.owner || ''}/${authInfo?.repo || ''})...`}
+                  </span>
+                </div>
+              </div>
+            )}
 
-        {activeTab === 'agent' && (
-          <AgentQueueView
-            tasks={tasks}
-            onApproveAgentTask={(id) => handleUpdateTask(id, { assignee: 'human' })}
-            onEditTask={setEditingTaskItem}
-          />
-        )}
+            {/* Fetch Error Banner */}
+            {fetchError && (
+              <div className="mb-4 p-4 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center justify-between text-rose-200 text-sm">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+                  <span>{fetchError}</span>
+                </div>
+                <button
+                  onClick={fetchTasksFromGitHub}
+                  className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
-        {activeTab === 'table' && (
-          <TaskTableView
-            tasks={tasks}
-            onUpdateStatus={handleUpdateStatus}
-            onEditTask={setEditingTaskItem}
-          />
-        )}
-      </main>
+            {activeTab === 'cockpit' && (
+              <DailyCockpitView
+                tasks={tasks}
+                onUpdateStatus={handleUpdateStatus}
+                onUpdateTask={handleUpdateTask}
+                onEditTask={setEditingTaskItem}
+                onPromoteTask={setPromoteTaskItem}
+              />
+            )}
+
+            {activeTab === 'projects' && (
+              <ProjectBreakdownView
+                tasks={tasks}
+                onUpdateStatus={handleUpdateStatus}
+                onEditTask={setEditingTaskItem}
+                onOpenQuickTaskWithProject={handleOpenQuickTaskWithProject}
+                onOpenProjectEdit={setEditingProjectName}
+              />
+            )}
+
+            {activeTab === 'agent' && (
+              <AgentQueueView
+                tasks={tasks}
+                onApproveAgentTask={(id) => handleUpdateTask(id, { assignee: 'human' })}
+                onEditTask={setEditingTaskItem}
+              />
+            )}
+
+            {activeTab === 'table' && (
+              <TaskTableView
+                tasks={tasks}
+                onUpdateStatus={handleUpdateStatus}
+                onEditTask={setEditingTaskItem}
+              />
+            )}
+          </main>
+        </>
+      )}
 
       {/* Notification Toast */}
       {notification && (
