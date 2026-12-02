@@ -122,8 +122,15 @@ export default function App() {
       setIsLoading(false);
     } catch (err) {
       console.error('Error fetching tasks from GitHub:', err);
-      setFetchError(err.message || 'Failed to fetch vault tasks from GitHub.');
       setIsLoading(false);
+      if (err.status === 401) {
+        // Expired/revoked token: drop it so the sign-in screen appears instead of an empty board
+        localStorage.removeItem('vault_github_pat');
+        alert(err.message);
+        setAuthInfo(null);
+        return;
+      }
+      setFetchError(err.message || 'Failed to fetch vault tasks from GitHub.');
     }
   };
 
@@ -550,6 +557,26 @@ export default function App() {
             }`
       }
     >
+      {uiLayout === 'todoist' && (isLoading || fetchError) && (
+        <div
+          className={`px-4 py-2 text-sm flex items-center justify-between gap-3 ${
+            fetchError ? 'bg-rose-600/20 text-rose-200' : 'bg-indigo-500/10 text-indigo-300'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            {fetchError ? <AlertCircle className="w-4 h-4" /> : <RefreshCw className="w-4 h-4 animate-spin" />}
+            {fetchError || 'Fetching vault tasks…'}
+          </span>
+          {fetchError && !isLocalServer && (
+            <button
+              onClick={fetchTasksFromGitHub}
+              className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-semibold"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
       {uiLayout === 'todoist' ? (
         <TodoistView
           tasks={tasks}

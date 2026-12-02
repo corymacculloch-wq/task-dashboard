@@ -41,7 +41,13 @@ export async function fetchVaultTree(token, owner, repo, branch = 'main') {
   });
 
   if (!res.ok) {
-    throw new Error(`Failed to fetch repository tree: ${res.statusText}`);
+    const err = new Error(
+      res.status === 401
+        ? 'Your GitHub token is invalid or has expired. Please sign in with a new token.'
+        : `Failed to fetch repository tree (HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}).`
+    );
+    err.status = res.status;
+    throw err;
   }
 
   const data = await res.json();
