@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { toLocalDateStr } from '../../utils/dates';
 import { Plus, Calendar, Flag, Bot, User, X } from 'lucide-react';
 
 export default function TodoistInlineComposer({
@@ -13,8 +14,8 @@ export default function TodoistInlineComposer({
   const [description, setDescription] = useState('');
   const [project, setProject] = useState(defaultProject);
   const [due, setDue] = useState(defaultDue);
-  const [priority, setPriority] = useState('normal');
-  const [assignee, setAssignee] = useState('human');
+  const [priority, setPriority] = useState('medium');
+  const [assignee, setAssignee] = useState('cory');
 
   const titleInputRef = useRef(null);
 
@@ -32,11 +33,11 @@ export default function TodoistInlineComposer({
     setDue(defaultDue);
   }, [defaultDue]);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr();
   const tomorrowStr = (() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    return toLocalDateStr(d);
   })();
 
   const handleSubmit = (e) => {
@@ -48,8 +49,8 @@ export default function TodoistInlineComposer({
       description: description.trim(),
       project: project || 'General',
       due: due || undefined,
-      priority: priority || 'normal',
-      assignee: assignee || 'human',
+      priority: priority || 'medium',
+      assignee: assignee || 'cory',
       status: 'todo'
     });
 
@@ -214,7 +215,6 @@ export default function TodoistInlineComposer({
                 : 'bg-[#2a2a2a] border-[#383838] text-gray-400'
             }`}
           >
-            <option value="normal">P4 (Normal)</option>
             <option value="low">P3 (Low)</option>
             <option value="medium">P2 (Medium)</option>
             <option value="high">P1 (High)</option>
@@ -224,7 +224,7 @@ export default function TodoistInlineComposer({
         {/* Assignee Toggle */}
         <button
           type="button"
-          onClick={() => setAssignee(assignee === 'agent' ? 'human' : 'agent')}
+          onClick={() => setAssignee(assignee === 'cory' ? 'simone' : assignee === 'simone' ? 'agent' : 'cory')}
           className={`px-2 py-1 rounded flex items-center gap-1 border transition-colors ${
             assignee === 'agent'
               ? 'bg-indigo-950/60 text-indigo-300 border-indigo-700/60 font-semibold'
@@ -232,10 +232,10 @@ export default function TodoistInlineComposer({
               ? 'bg-gray-100 border-gray-200 text-gray-500 hover:bg-gray-200'
               : 'bg-[#2a2a2a] border-[#383838] text-gray-400 hover:bg-[#333333]'
           }`}
-          title="Toggle delegate to AI agent"
+          title="Change owner: Cory, Simone or Agent"
         >
           {assignee === 'agent' ? <Bot className="w-3 h-3 text-indigo-400" /> : <User className="w-3 h-3" />}
-          <span>{assignee === 'agent' ? 'Agent' : 'Human'}</span>
+          <span>{assignee === 'agent' ? 'Agent' : assignee === 'simone' ? 'Simone' : 'Cory'}</span>
         </button>
       </div>
 

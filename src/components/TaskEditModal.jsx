@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { toLocalDateStr } from '../utils/dates';
 import { X, Save, Edit2, Flame, Calendar, User, Tag, FileText, CheckSquare, CheckCircle2, Mail, ExternalLink } from 'lucide-react';
 
 export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSave, onConfirmPromote, existingProjects: passedProjects = ['General'] }) {
@@ -49,7 +50,7 @@ export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSav
     const newStatus = isNowDone ? 'done' : 'todo';
     setStatus(newStatus);
     if (isNowDone) {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = toLocalDateStr();
       setCompletedDate(completedDate || todayStr);
     } else {
       setCompletedDate('');

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { toLocalDateStr } from './utils/dates';
 import Navbar from './components/Navbar';
 import DailyCockpitView from './components/DailyCockpitView';
 import AgentQueueView from './components/AgentQueueView';
@@ -18,6 +19,18 @@ import {
   updateInlineTaskPropertiesInFile
 } from './services/githubClient';
 import { serializeTaskToMarkdown } from './utils/vaultParserBrowser';
+
+// Allowed values from the Task Management SOP and 2.maps/schema.json
+const ASSIGNEES = ['cory', 'simone', 'agent'];
+const PRIORITIES = ['low', 'medium', 'high'];
+const normalizeAssignee = (value) => {
+  const v = (value || '').toString().trim().toLowerCase();
+  return ASSIGNEES.includes(v) ? v : 'cory';
+};
+const normalizePriority = (value) => {
+  const v = (value || '').toString().trim().toLowerCase();
+  return PRIORITIES.includes(v) ? v : 'medium';
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('cockpit');
@@ -198,6 +211,41 @@ export default function App() {
     setTasks([]);
   };
 
+  // After a commit, keep the task's file SHA, checklist line and frontmatter current,
+  // so the next edit finds the right line and does not write back stale values.
+  const applyCommitResult = (id, res, frontmatter = null) => {
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== id) return t;
+        const next = { ...t, sha: res.sha };
+        if (res.rawLine !== undefined) next.rawLine = res.rawLine;
+        if (res.lineIndex !== undefined) next.lineIndex = res.lineIndex;
+        if (frontmatter) next.frontmatter = frontmatter;
+        return next;
+      })
+    );
+  };
+
+  // Approve an agent task (SOP Protocol 4): keep it assigned to the agent and mark it doing
+  const handleApproveAgentTask = async (id) => {
+    if (isLocalServer) {
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, assignee: 'agent', status: 'doing' } : t)));
+      try {
+        const res = await fetch('/api/tasks/approve-agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        });
+        if (!res.ok) throw new Error(res.statusText);
+        showNotification('Approved for agent execution (Git sync queued)');
+      } catch (err) {
+        showNotification(`Error approving task: ${err.message}`);
+      }
+      return;
+    }
+    await handleUpdateTask(id, { assignee: 'agent', status: 'doing' });
+  };
+
   // 1. Optimistic Status Change
   const handleUpdateStatus = async (id, newStatus, pushUndo = true) => {
     const existingTask = tasks.find((t) => t.id === id);
@@ -240,6 +288,7 @@ export default function App() {
 
     showNotification(`Updated status to "${newStatus}" (committing to GitHub...)`);
 
+    let frontmatterWritten = null;
     try {
       let res;
       if (existingTask.isInline) {
@@ -256,8 +305,9 @@ export default function App() {
         const updatedFrontmatter = {
           ...existingTask.frontmatter,
           status: newStatus,
-          updated: new Date().toISOString().slice(0, 10)
+          updated: toLocalDateStr()
         };
+        frontmatterWritten = updatedFrontmatter;
 
         const markdownContent = serializeTaskToMarkdown(updatedFrontmatter, existingTask.content || '');
         const commitMsg = `Update task status "${existingTask.title}" to ${newStatus}`;
@@ -273,10 +323,7 @@ export default function App() {
         );
       }
 
-      // Update task sha in state
-      setTasks((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, sha: res.sha } : t))
-      );
+      applyCommitResult(id, res, frontmatterWritten);
 
       showNotification(`Committed: "${existingTask.title}" marked as ${newStatus}`);
     } catch (err) {
@@ -337,6 +384,7 @@ export default function App() {
 
     showNotification(`Updating properties for "${updates.title || existingTask.title}"...`);
 
+    let frontmatterWritten = null;
     try {
       let res;
       if (existingTask.isInline) {
@@ -352,13 +400,15 @@ export default function App() {
       } else {
         const updatedFrontmatter = {
           ...existingTask.frontmatter,
+          status: updates.status || existingTask.status,
           title: updates.title || existingTask.title,
           priority: updates.priority || existingTask.priority,
           assignee: updates.assignee || existingTask.assignee,
           due: updates.due !== undefined ? updates.due : existingTask.due,
           project: updates.project || existingTask.project,
-          updated: new Date().toISOString().slice(0, 10)
+          updated: toLocalDateStr()
         };
+        frontmatterWritten = updatedFrontmatter;
 
         const markdownContent = serializeTaskToMarkdown(updatedFrontmatter, updates.content || existingTask.content || '');
         const commitMsg = `Update task properties "${updates.title || existingTask.title}"`;
@@ -374,13 +424,13 @@ export default function App() {
         );
       }
 
-      setTasks((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, sha: res.sha } : t))
-      );
+      applyCommitResult(id, res, frontmatterWritten);
 
       showNotification(`Committed properties for "${updates.title || existingTask.title}"`);
     } catch (err) {
       console.error('GitHub Commit Error:', err);
+      // Revert optimistic update on failure
+      setTasks((prev) => prev.map((t) => (t.id === id ? existingTask : t)));
       showNotification(`Error committing task edit: ${err.message}`);
     }
   };
@@ -430,26 +480,42 @@ export default function App() {
 
   // 3. Create New Task
   const handleCreateTask = async (newTaskData) => {
+    const projectName = newTaskData.project || 'General';
+    const assignee = normalizeAssignee(newTaskData.assignee);
+    const priority = normalizePriority(newTaskData.priority);
     const taskSlug = (newTaskData.title || 'new-task')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
-    const filename = `task-${taskSlug}-${Date.now().toString().slice(-4)}.md`;
-    const projectName = newTaskData.project || 'General';
-    const filePath = `1.active_projects/${projectName}/${filename}`;
 
+    // Name the file task-<slug>.md as the SOP does, adding -2, -3... only if that name is taken
+    const takenPaths = new Set(tasks.map((t) => t.filePath));
+    let filename = `task-${taskSlug}.md`;
+    for (let n = 2; takenPaths.has(`1.active_projects/${projectName}/${filename}`); n++) {
+      filename = `task-${taskSlug}-${n}.md`;
+    }
+    const filePath = `1.active_projects/${projectName}/${filename}`;
+    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const projectTag = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+    // Mandatory OKF fields first, then the SOP's custom task fields (Task Management SOP, schema 1)
     const frontmatter = {
       type: 'Task',
-      id: filename.replace('.md', ''),
       title: newTaskData.title,
+      description: newTaskData.description?.trim().split(/\r?\n/)[0] || newTaskData.title,
+      resource: newTaskData.email_ref || 'NA',
+      tags: ['task', projectTag],
+      timestamp: `${toLocalDateStr()}T00:00:00Z`,
+      processed_at: nowIso,
+      sha256: 'NA',
       status: newTaskData.status || 'todo',
-      priority: newTaskData.priority || 'medium',
-      assignee: newTaskData.assignee || 'human',
-      due: newTaskData.due || '',
       project: projectName,
-      email_ref: newTaskData.email_ref || null,
-      email_sender: newTaskData.email_sender || null,
-      created: new Date().toISOString().slice(0, 10)
+      parent_plan: 'project.md',
+      priority,
+      assignee,
+      ...(newTaskData.due ? { due: newTaskData.due } : {}),
+      ...(newTaskData.email_ref ? { email_ref: newTaskData.email_ref } : {}),
+      ...(newTaskData.email_sender ? { email_sender: newTaskData.email_sender } : {})
     };
 
     if (isLocalServer) {
@@ -462,9 +528,9 @@ export default function App() {
             title: newTaskData.title,
             description: newTaskData.description,
             project: projectName,
-            priority: newTaskData.priority || 'medium',
+            priority,
             due: newTaskData.due || null,
-            assignee: newTaskData.assignee || 'human',
+            assignee,
             isAtomic: newTaskData.isAtomic !== undefined ? newTaskData.isAtomic : true,
             email_ref: newTaskData.email_ref || null,
             email_sender: newTaskData.email_sender || null
@@ -495,7 +561,9 @@ export default function App() {
       );
 
       const createdTask = {
-        id: frontmatter.id,
+        id: filename.replace('.md', ''),
+        frontmatter,
+        isInline: false,
         filePath,
         sha: res.sha,
         ...frontmatter,
@@ -673,7 +741,7 @@ export default function App() {
             {activeTab === 'agent' && (
               <AgentQueueView
                 tasks={tasks}
-                onApproveAgentTask={(id) => handleUpdateTask(id, { assignee: 'human' })}
+                onApproveAgent={handleApproveAgentTask}
                 onEditTask={setEditingTaskItem}
               />
             )}

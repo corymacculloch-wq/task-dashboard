@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toLocalDateStr } from '../../utils/dates';
 import {
   Calendar,
   AlertCircle,
@@ -27,7 +28,7 @@ export default function TodoistTaskList({
   const [sortBy, setSortBy] = useState('due'); // 'due' | 'priority' | 'title'
   const [showCompleted, setShowCompleted] = useState(false);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr();
   const isLight = theme === 'todoist-light';
 
   // Compute view title and subtitle

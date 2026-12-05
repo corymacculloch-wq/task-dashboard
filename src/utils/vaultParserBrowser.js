@@ -25,6 +25,8 @@ export function parseYamlFrontmatter(text) {
       let val = trimmed.slice(colonIndex + 1).trim();
       if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
         val = val.slice(1, -1);
+      } else if (val.startsWith('[') && val.endsWith(']')) {
+        val = val.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
       }
       obj[key] = val;
     }
@@ -67,6 +69,8 @@ export function parseInlineCheckboxes(text, filePath, projectName) {
       const dueMatch = rawContent.match(/\[due::\s*([^\]]+)\]/i);
       const priorityMatch = rawContent.match(/\[priority::\s*([^\]]+)\]/i);
       const descMatch = rawContent.match(/\[description::\s*([^\]]+)\]/i);
+      // Open checklist items can carry [status:: doing|blocked]; a checkbox alone only stores done / not done
+      const statusMatch = rawContent.match(/\[status::\s*(doing|blocked)\s*\]/i);
       
       // Parse task-ref (e.g. <!-- task-ref: task-xyz.md --> or <!-- task-ref: ./task-xyz.md --> or <!-- task-ref: [[task-xyz.md]] -->)
       const refMatch = rawContent.match(/<!--\s*task-ref:\s*([^>\s]+)\s*-->/i);
@@ -95,7 +99,7 @@ export function parseInlineCheckboxes(text, filePath, projectName) {
         rawLine: line,
         title: cleanTitle,
         description: descMatch ? descMatch[1].trim() : '',
-        status: isDone ? 'done' : 'todo',
+        status: isDone ? 'done' : statusMatch ? statusMatch[1].toLowerCase() : 'todo',
         assignee: assigneeMatch ? assigneeMatch[1].trim() : 'human',
         due: dueMatch ? dueMatch[1].trim() : null,
         priority: priorityMatch ? priorityMatch[1].trim() : 'medium',
@@ -149,7 +153,16 @@ export function serializeTaskToMarkdown(frontmatterObj, bodyText) {
   const lines = ['---'];
   for (const [key, value] of Object.entries(frontmatterObj)) {
     if (value !== undefined && value !== null) {
-      lines.push(`${key}: "${value}"`);
+      if (Array.isArray(value)) {
+        lines.push(`${key}: [${value.map((item) => `${item}`).join(', ')}]`);
+      } else if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+        const items = value.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+        lines.push(`${key}: [${items.map((item) => `${item}`).join(', ')}]`);
+      } else if (typeof value === 'string' && (value.includes(':') || value.includes('#') || value.includes('"') || value.trim() !== value)) {
+        lines.push(`${key}: "${value.replace(/"/g, '\\"')}"`);
+      } else {
+        lines.push(`${key}: ${value}`);
+      }
     }
   }
   lines.push('---');

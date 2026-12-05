@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toLocalDateStr } from '../../utils/dates';
 import {
   Calendar,
   Check,
@@ -53,7 +54,7 @@ export default function TodoistTaskItem({
   };
 
   // Due date formatting
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr();
   const isOverdue = task.due && task.due < todayStr && !isDone;
   const isDueToday = task.due && task.due === todayStr && !isDone;
 
@@ -62,7 +63,7 @@ export default function TodoistTaskItem({
     if (dateStr === todayStr) return 'Today';
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
-    if (dateStr === tomorrow.toISOString().slice(0, 10)) return 'Tomorrow';
+    if (dateStr === toLocalDateStr(tomorrow)) return 'Tomorrow';
     
     // Format Month Day (e.g. Oct 24)
     const [year, month, day] = dateStr.split('-');

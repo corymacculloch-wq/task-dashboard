@@ -218,29 +218,89 @@ export async function commitFileToGitHub(token, owner, repo, path, sha, contentT
 }
 
 /**
+ * Finds the line of an inline task in the file as it is now.
+ * The file may have changed since the dashboard loaded it, so the saved line number is trusted
+ * only if that line still holds the same text. Otherwise the exact line is searched for; when it
+ * appears more than once, the occurrence nearest the saved line number wins. Never falls back to
+ * the line number alone, which could tick the wrong task.
+ */
+export function findInlineTaskLine(lines, lineIndex, rawLine) {
+  const target = (rawLine || '').trim();
+  if (!target) return -1;
+
+  if (lineIndex !== undefined && lineIndex >= 0 && lineIndex < lines.length && lines[lineIndex].trim() === target) {
+    return lineIndex;
+  }
+
+  let best = -1;
+  lines.forEach((l, i) => {
+    if (l.trim() !== target) return;
+    if (best === -1 || Math.abs(i - (lineIndex ?? 0)) < Math.abs(best - (lineIndex ?? 0))) best = i;
+  });
+  return best;
+}
+
+/**
+ * Applies a status to an inline checklist line.
+ * done -> [x]; todo -> [ ]; doing / blocked -> [ ] plus a [status:: doing|blocked] field,
+ * because a Markdown checkbox can only store done or not done.
+ */
+export function applyInlineStatus(line, status) {
+  const mark = status === 'done' ? 'x' : ' ';
+  let out = line.replace(/^(\s*[-*]\s*\[)[ xX](\])/, `$1${mark}$2`);
+  const hasField = /\[status::\s*[^\]]+\]/i.test(out);
+
+  if (status === 'doing' || status === 'blocked') {
+    if (hasField) {
+      out = out.replace(/\[status::\s*[^\]]+\]/i, `[status:: ${status}]`);
+    } else {
+      out = insertInlineField(out, `[status:: ${status}]`);
+    }
+  } else if (hasField) {
+    out = out.replace(/\s*\[status::\s*[^\]]+\]/i, '');
+  }
+  return out;
+}
+
+/**
+ * Inserts an inline [key:: value] field before any trailing HTML comments
+ * (email-ref / gtask-id / task-ref), keeping the SOP's comment order intact.
+ */
+function insertInlineField(line, field) {
+  const commentStart = line.search(/\s*<!--/);
+  if (commentStart === -1) return `${line} ${field}`;
+  return `${line.slice(0, commentStart)} ${field}${line.slice(commentStart)}`;
+}
+
+function setInlineField(line, key, value) {
+  const re = new RegExp(`\\[${key}::\\s*[^\\]]+\\]`, 'i');
+  if (re.test(line)) {
+    return value
+      ? line.replace(re, `[${key}:: ${value}]`)
+      : line.replace(new RegExp(`\\s*\\[${key}::\\s*[^\\]]+\\]`, 'i'), '');
+  }
+  return value ? insertInlineField(line, `[${key}:: ${value}]`) : line;
+}
+
+/**
  * Safely updates an inline task checkbox inside project.md or plan.md without modifying other lines.
+ * Returns the commit result plus the new line text and index, so the caller can keep its copy current.
  */
 export async function updateInlineTaskInFile(token, owner, repo, filePath, lineIndex, rawLine, newStatus) {
   const fileData = await fetchFileContent(token, owner, repo, filePath);
   const lines = fileData.text.split(/\r?\n/);
 
-  let targetIndex = -1;
-  if (lineIndex !== undefined && lineIndex < lines.length && lines[lineIndex].includes('- [')) {
-    targetIndex = lineIndex;
-  } else if (rawLine) {
-    targetIndex = lines.findIndex((l) => l.trim() === rawLine.trim());
-  }
-
+  const targetIndex = findInlineTaskLine(lines, lineIndex, rawLine);
   if (targetIndex === -1) {
-    throw new Error(`Could not find task line in ${filePath}`);
+    throw new Error(`Task line not found in ${filePath}; the file changed since loading. Reload and try again.`);
   }
 
-  const mark = newStatus === 'done' ? 'x' : ' ';
-  lines[targetIndex] = lines[targetIndex].replace(/^(\s*-\s*\[)[ xX](\])/, `$1${mark}$2`);
+  lines[targetIndex] = applyInlineStatus(lines[targetIndex], newStatus);
 
-  const updatedText = lines.join('\n');
-  const commitMsg = `Update checklist item status to ${newStatus}`;
-  return await commitFileToGitHub(token, owner, repo, filePath, fileData.sha, updatedText, commitMsg);
+  const updatedText = lines.join(fileData.text.includes('\r\n') ? '\r\n' : '\n');
+  const commitMsg = `dashboard: set checklist item status to ${newStatus}`;
+  const res = await commitFileToGitHub(token, owner, repo, filePath, fileData.sha, updatedText, commitMsg);
+  return { ...res, rawLine: lines[targetIndex], lineIndex: targetIndex };
 }
 
 /**
@@ -250,51 +310,21 @@ export async function updateInlineTaskPropertiesInFile(token, owner, repo, fileP
   const fileData = await fetchFileContent(token, owner, repo, filePath);
   const lines = fileData.text.split(/\r?\n/);
 
-  let targetIndex = -1;
-  if (lineIndex !== undefined && lineIndex < lines.length && lines[lineIndex].includes('- [')) {
-    targetIndex = lineIndex;
-  } else if (rawLine) {
-    targetIndex = lines.findIndex((l) => l.trim() === rawLine.trim());
-  }
-
+  const targetIndex = findInlineTaskLine(lines, lineIndex, rawLine);
   if (targetIndex === -1) {
-    throw new Error(`Could not find task line in ${filePath}`);
+    throw new Error(`Task line not found in ${filePath}; the file changed since loading. Reload and try again.`);
   }
 
   let line = lines[targetIndex];
 
-  if (updates.status !== undefined) {
-    const mark = updates.status === 'done' ? 'x' : ' ';
-    line = line.replace(/^(\s*-\s*\[)[ xX](\])/, `$1${mark}$2`);
-  }
-  if (updates.priority !== undefined) {
-    if (/\[priority::\s*[^\]]+\]/i.test(line)) {
-      line = line.replace(/\[priority::\s*[^\]]+\]/i, `[priority:: ${updates.priority}]`);
-    } else {
-      line += ` [priority:: ${updates.priority}]`;
-    }
-  }
-  if (updates.due !== undefined) {
-    if (/\[due::\s*[^\]]+\]/i.test(line)) {
-      if (updates.due) {
-        line = line.replace(/\[due::\s*[^\]]+\]/i, `[due:: ${updates.due}]`);
-      } else {
-        line = line.replace(/\s*\[due::\s*[^\]]+\]/i, '');
-      }
-    } else if (updates.due) {
-      line += ` [due:: ${updates.due}]`;
-    }
-  }
-  if (updates.assignee !== undefined) {
-    if (/\[assignee::\s*[^\]]+\]/i.test(line)) {
-      line = line.replace(/\[assignee::\s*[^\]]+\]/i, `[assignee:: ${updates.assignee}]`);
-    } else {
-      line += ` [assignee:: ${updates.assignee}]`;
-    }
-  }
+  if (updates.status !== undefined) line = applyInlineStatus(line, updates.status);
+  if (updates.priority) line = setInlineField(line, 'priority', updates.priority);
+  if (updates.due !== undefined) line = setInlineField(line, 'due', updates.due);
+  if (updates.assignee) line = setInlineField(line, 'assignee', updates.assignee);
 
   lines[targetIndex] = line;
-  const updatedText = lines.join('\n');
-  const commitMsg = `Update checklist item properties`;
-  return await commitFileToGitHub(token, owner, repo, filePath, fileData.sha, updatedText, commitMsg);
+  const updatedText = lines.join(fileData.text.includes('\r\n') ? '\r\n' : '\n');
+  const commitMsg = `dashboard: update checklist item properties`;
+  const res = await commitFileToGitHub(token, owner, repo, filePath, fileData.sha, updatedText, commitMsg);
+  return { ...res, rawLine: line, lineIndex: targetIndex };
 }

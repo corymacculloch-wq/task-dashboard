@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toLocalDateStr } from '../../utils/dates';
 import {
   Inbox,
   Calendar,
@@ -37,7 +38,7 @@ export default function TodoistSidebar({
   const [isProjectsCollapsed, setIsProjectsCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr();
 
   // Compute counts
   const pendingTasks = tasks.filter((t) => t.status !== 'done' && t.status !== 'archived');

@@ -61,7 +61,7 @@ export default function AgentQueueView({ tasks, onApproveAgent }) {
                 <span className="font-bold text-slate-200">Execute & Log</span>
               </div>
               <p className="text-slate-400 leading-relaxed">
-                Task updates to <code className="text-[#8ab4f8]">status: doing</code>, logs to <code className="text-[#c58af9]">Agent_Queue.md</code>, and generates a structured walkthrough report upon completion.
+                Task updates to <code className="text-[#8ab4f8]">status: doing</code> and is assigned to <code className="text-[#c58af9]">agent</code>; the agent generates a structured walkthrough report upon completion.
               </p>
             </div>
           </div>
@@ -129,12 +129,18 @@ export default function AgentQueueView({ tasks, onApproveAgent }) {
                   )}
                 </div>
 
-                <button
-                  onClick={() => onApproveAgent(task.id)}
-                  className="px-5 py-2.5 rounded-full bg-[#c58af9] hover:bg-[#d7aefb] text-[#0f172a] text-xs font-bold shadow-md flex items-center gap-2 shrink-0 transition-all cursor-pointer"
-                >
-                  <Play className="w-4 h-4 fill-[#0f172a]" /> Approve & Delegate
-                </button>
+                {task.assignee === 'agent' && task.status === 'doing' ? (
+                  <span className="px-5 py-2.5 rounded-full border border-[#81c995]/40 bg-[#81c995]/10 text-[#81c995] text-xs font-bold flex items-center gap-2 shrink-0">
+                    <CheckCircle2 className="w-4 h-4" /> Approved
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => onApproveAgent(task.id)}
+                    className="px-5 py-2.5 rounded-full bg-[#c58af9] hover:bg-[#d7aefb] text-[#0f172a] text-xs font-bold shadow-md flex items-center gap-2 shrink-0 transition-all cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-[#0f172a]" /> Approve & Delegate
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -146,7 +152,7 @@ export default function AgentQueueView({ tasks, onApproveAgent }) {
         <ShieldCheck className="w-5 h-5 text-[#8ab4f8] shrink-0 mt-0.5" />
         <div>
           <span className="font-semibold text-slate-200">Vault SOP Governance: </span>
-          Upon clicking <span className="text-[#c58af9] font-medium">Approve & Delegate</span>, the task status updates to <code className="text-[#8ab4f8]">doing</code> and registers an entry in <code className="text-[#c58af9]">1.active_projects/Agent_Queue.md</code>. When execution completes, a walkthrough report will be generated.
+          Upon clicking <span className="text-[#c58af9] font-medium">Approve & Delegate</span>, the task is assigned to <code className="text-[#c58af9]">agent</code> and its status changes to <code className="text-[#8ab4f8]">doing</code> (a <code className="text-[#8ab4f8]">[status:: doing]</code> field on checklist items). The next agent session picks up approved tasks; when execution completes, a walkthrough report is generated before the task is marked done.
         </div>
       </div>
     </div>

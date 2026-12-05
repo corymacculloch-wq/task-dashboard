@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toLocalDateStr } from '../utils/dates';
 import {
   Clock,
   Flame,
@@ -30,13 +31,13 @@ export default function DailyCockpitView({
   const [filterGmailOnly, setFilterGmailOnly] = useState(false);
 
   const todayObj = new Date();
-  const todayStr = todayObj.toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr(todayObj);
 
   // Quick date helper functions
   const getTomorrowStr = () => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    return toLocalDateStr(d);
   };
 
   const getNextMondayStr = () => {
@@ -44,7 +45,7 @@ export default function DailyCockpitView({
     const day = d.getDay();
     const diff = d.getDate() + ((7 - day + 1) % 7 || 7);
     d.setDate(diff);
-    return d.toISOString().slice(0, 10);
+    return toLocalDateStr(d);
   };
 
   const getDaysDiff = (dueStr) => {
@@ -96,7 +97,7 @@ export default function DailyCockpitView({
   const sevenDaysLaterStr = (() => {
     const d = new Date();
     d.setDate(d.getDate() + 7);
-    return d.toISOString().slice(0, 10);
+    return toLocalDateStr(d);
   })();
 
   const dueThisWeekTasks = eligibleTasks
@@ -452,18 +453,18 @@ function TimelineTaskCard({
   const [showScheduler, setShowScheduler] = useState(false);
   const isHighPriority = task.priority === 'high';
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr();
   const tomorrowStr = (() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    return toLocalDateStr(d);
   })();
   const nextMonStr = (() => {
     const d = new Date();
     const day = d.getDay();
     const diff = d.getDate() + ((7 - day + 1) % 7 || 7);
     d.setDate(diff);
-    return d.toISOString().slice(0, 10);
+    return toLocalDateStr(d);
   })();
 
   return (

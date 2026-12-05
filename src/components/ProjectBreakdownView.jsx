@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { toLocalDateStr } from '../utils/dates';
 import {
   FolderKanban,
   CheckCircle2,
@@ -72,7 +73,7 @@ export default function ProjectBreakdownView({
   const [loadingCorresp, setLoadingCorresp] = useState({});
   const [expandedCorresp, setExpandedCorresp] = useState({});
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateStr();
 
   const handleSetLayout = (layout) => {
     setViewLayout(layout);
