@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toLocalDateStr } from '../../utils/dates';
+import RepeatBadge from '../RepeatBadge';
 import {
   Calendar,
   Check,
@@ -154,6 +155,9 @@ export default function TodoistTaskItem({
               <span>{formatDueDisplay(task.due)}</span>
             </div>
           )}
+
+          {/* Repeat Tag */}
+          <RepeatBadge repeat={task.repeat} className={isLight ? 'text-gray-500' : 'text-gray-400'} />
 
           {/* Project Tag */}
           {task.project && (

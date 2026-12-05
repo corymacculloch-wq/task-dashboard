@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { toLocalDateStr } from '../utils/dates';
+import RepeatBadge from './RepeatBadge';
 import {
   FolderKanban,
   CheckCircle2,
@@ -427,6 +428,7 @@ export default function ProjectBreakdownView({
                       {t.due}
                     </span>
                   )}
+                  {t.repeat && <RepeatBadge repeat={t.repeat} className="text-[10px] text-slate-400 shrink-0" />}
                   {t.email_ref && (
                     <a
                       href={t.email_ref}

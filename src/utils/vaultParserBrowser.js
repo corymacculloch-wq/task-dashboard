@@ -71,7 +71,9 @@ export function parseInlineCheckboxes(text, filePath, projectName) {
       const descMatch = rawContent.match(/\[description::\s*([^\]]+)\]/i);
       // Open checklist items can carry [status:: doing|blocked]; a checkbox alone only stores done / not done
       const statusMatch = rawContent.match(/\[status::\s*(doing|blocked)\s*\]/i);
-      
+      // Recurring tasks: [repeat:: every month] (see utils/recurrence.js)
+      const repeatMatch = rawContent.match(/\[repeat::\s*([^\]]+)\]/i);
+
       // Parse task-ref (e.g. <!-- task-ref: task-xyz.md --> or <!-- task-ref: ./task-xyz.md --> or <!-- task-ref: [[task-xyz.md]] -->)
       const refMatch = rawContent.match(/<!--\s*task-ref:\s*([^>\s]+)\s*-->/i);
       const rawTaskRef = refMatch ? refMatch[1].trim() : null;
@@ -103,6 +105,7 @@ export function parseInlineCheckboxes(text, filePath, projectName) {
         assignee: assigneeMatch ? assigneeMatch[1].trim() : 'human',
         due: dueMatch ? dueMatch[1].trim() : null,
         priority: priorityMatch ? priorityMatch[1].trim() : 'medium',
+        repeat: repeatMatch ? repeatMatch[1].trim() : null,
         project: projectName,
         taskRef,
         gtaskId,
@@ -135,6 +138,7 @@ export function parseAtomicTaskNote(filePath, content, sha) {
     assignee: (frontmatter.assignee || 'human').toLowerCase(),
     priority: (frontmatter.priority || 'medium').toLowerCase(),
     due: frontmatter.due || null,
+    repeat: frontmatter.repeat || null,
     project: frontmatter.project || projectName,
     created: frontmatter.created || null,
     isInline: false,

@@ -321,6 +321,7 @@ export async function updateInlineTaskPropertiesInFile(token, owner, repo, fileP
   if (updates.priority) line = setInlineField(line, 'priority', updates.priority);
   if (updates.due !== undefined) line = setInlineField(line, 'due', updates.due);
   if (updates.assignee) line = setInlineField(line, 'assignee', updates.assignee);
+  if (updates.repeat !== undefined) line = setInlineField(line, 'repeat', updates.repeat);
 
   lines[targetIndex] = line;
   const updatedText = lines.join(fileData.text.includes('\r\n') ? '\r\n' : '\n');

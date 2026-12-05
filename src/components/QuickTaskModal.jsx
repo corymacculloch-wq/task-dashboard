@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Plus, AlertCircle, CheckCircle, Mail } from 'lucide-react';
+import { REPEAT_PRESETS, describeRepeat, isValidRepeat } from '../utils/recurrence';
 
 const ACTION_VERBS = [
   'Call', 'Email', 'Download', 'Review', 'Inspect', 'Transfer',
@@ -15,6 +16,7 @@ export default function QuickTaskModal({ isOpen, onClose, onCreateTask, initialP
   const [isCustomProject, setIsCustomProject] = useState(false);
   const [priority, setPriority] = useState('medium');
   const [due, setDue] = useState('');
+  const [repeat, setRepeat] = useState('');
   const [assignee, setAssignee] = useState('');
   const [isAtomic, setIsAtomic] = useState(true);
   const [emailRef, setEmailRef] = useState('');
@@ -39,9 +41,12 @@ export default function QuickTaskModal({ isOpen, onClose, onCreateTask, initialP
     title.trim().toLowerCase().startsWith(verb.toLowerCase())
   );
 
+  const repeatInvalid = repeat.trim() !== '' && !isValidRepeat(repeat);
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (repeatInvalid) return;
 
     onCreateTask({
       title: title.trim(),
@@ -49,6 +54,7 @@ export default function QuickTaskModal({ isOpen, onClose, onCreateTask, initialP
       project: project.trim() || 'General',
       priority,
       due: due || null,
+      repeat: repeat.trim() || null,
       assignee: assignee.trim().toLowerCase() || null,
       isAtomic,
       email_ref: emailRef.trim() || null,
@@ -57,6 +63,7 @@ export default function QuickTaskModal({ isOpen, onClose, onCreateTask, initialP
 
     setTitle('');
     setDescription('');
+    setRepeat('');
     setEmailRef('');
     setEmailSender('');
     onClose();
@@ -198,6 +205,30 @@ export default function QuickTaskModal({ isOpen, onClose, onCreateTask, initialP
                 className="w-full bg-[#131314] border border-[#3c4043] text-slate-100 text-sm rounded-2xl px-4 py-2 focus:outline-none focus:border-[#8ab4f8]"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1">Repeat (optional)</label>
+            <input
+              type="text"
+              list="quick-repeat-presets"
+              placeholder="e.g. every year, every 3 months"
+              value={repeat}
+              onChange={(e) => setRepeat(e.target.value)}
+              className={`w-full bg-[#131314] border text-slate-100 text-sm rounded-2xl px-4 py-2 focus:outline-none ${
+                repeatInvalid ? 'border-amber-500' : 'border-[#3c4043] focus:border-[#8ab4f8]'
+              }`}
+            />
+            <datalist id="quick-repeat-presets">
+              {REPEAT_PRESETS.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+            {repeat.trim() && (
+              <p className={`text-[10px] mt-1 ${repeatInvalid ? 'text-amber-400' : 'text-slate-500'}`}>
+                {repeatInvalid ? 'Not understood. Try "every month", "every 2 weeks" or "every! 3 months".' : describeRepeat(repeat)}
+              </p>
+            )}
           </div>
 
           {/* Gmail Linkage (Optional) */}

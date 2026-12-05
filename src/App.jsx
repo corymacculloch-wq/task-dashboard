@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { toLocalDateStr } from './utils/dates';
+import { buildRecurringCompletion, parseRepeat } from './utils/recurrence';
 import Navbar from './components/Navbar';
 import DailyCockpitView from './components/DailyCockpitView';
 import AgentQueueView from './components/AgentQueueView';
@@ -254,6 +255,12 @@ export default function App() {
     const prevStatus = existingTask.status || 'todo';
     if (prevStatus === newStatus) return;
 
+    // Recurring tasks: completing moves the due date forward instead (handled in handleUpdateTask)
+    if (newStatus === 'done' && buildRecurringCompletion(existingTask)) {
+      await handleUpdateTask(id, { status: 'done' }, pushUndo);
+      return;
+    }
+
     if (pushUndo) {
       const actionRecord = {
         id: `act-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
@@ -337,14 +344,26 @@ export default function App() {
   };
 
   // 2. Optimistic Task Details Edit
-  const handleUpdateTask = async (id, updates, pushUndo = true) => {
+  const handleUpdateTask = async (id, incomingUpdates, pushUndo = true) => {
     const existingTask = tasks.find((t) => t.id === id);
     if (!existingTask) return;
 
+    // Completing a recurring task moves it to its next occurrence instead of closing it
+    let updates = incomingUpdates;
+    const recurrence =
+      incomingUpdates.status === 'done' && existingTask.status !== 'done'
+        ? buildRecurringCompletion({ ...existingTask, ...incomingUpdates })
+        : null;
+    if (recurrence) updates = { ...incomingUpdates, ...recurrence };
+    const recurringNote = recurrence
+      ? `Completed "${existingTask.title}"; next due ${recurrence.due}`
+      : null;
+
     if (pushUndo) {
       const changes = [];
-      if (updates.status && updates.status !== existingTask.status) changes.push(`status to ${updates.status}`);
-      if (updates.due !== undefined && updates.due !== existingTask.due) changes.push(updates.due ? `due date to ${updates.due}` : 'cleared due date');
+      if (recurrence) changes.push(`completed (repeats, next due ${recurrence.due})`);
+      if (!recurrence && updates.status && updates.status !== existingTask.status) changes.push(`status to ${updates.status}`);
+      if (!recurrence && updates.due !== undefined && updates.due !== existingTask.due) changes.push(updates.due ? `due date to ${updates.due}` : 'cleared due date');
       if (updates.priority && updates.priority !== existingTask.priority) changes.push(`priority to ${updates.priority}`);
       if (updates.title && updates.title !== existingTask.title) changes.push(`title to "${updates.title}"`);
       const desc = changes.length > 0
@@ -369,7 +388,11 @@ export default function App() {
     );
 
     if (isLocalServer) {
-      showNotification(`Updated properties for "${updates.title || existingTask.title}" (Git sync queued)`);
+      showNotification(
+        recurringNote
+          ? `${recurringNote} (Git sync queued)`
+          : `Updated properties for "${updates.title || existingTask.title}" (Git sync queued)`
+      );
       try {
         await fetch('/api/tasks/update', {
           method: 'POST',
@@ -405,6 +428,8 @@ export default function App() {
           priority: updates.priority || existingTask.priority,
           assignee: updates.assignee || existingTask.assignee,
           due: updates.due !== undefined ? updates.due : existingTask.due,
+          // undefined drops the key when the repeat rule is cleared
+          repeat: (updates.repeat !== undefined ? updates.repeat : existingTask.repeat) || undefined,
           project: updates.project || existingTask.project,
           updated: toLocalDateStr()
         };
@@ -426,7 +451,9 @@ export default function App() {
 
       applyCommitResult(id, res, frontmatterWritten);
 
-      showNotification(`Committed properties for "${updates.title || existingTask.title}"`);
+      showNotification(
+        recurringNote ? `${recurringNote} (committed)` : `Committed properties for "${updates.title || existingTask.title}"`
+      );
     } catch (err) {
       console.error('GitHub Commit Error:', err);
       // Revert optimistic update on failure
@@ -443,8 +470,8 @@ export default function App() {
     setUndoHistory((prev) => prev.filter((a) => a.id !== actionId));
 
     if (action.prevTask) {
-      const { id, status, priority, assignee, due, title, content, project } = action.prevTask;
-      await handleUpdateTask(id, { status, priority, assignee, due, title, content, project }, false);
+      const { id, status, priority, assignee, due, title, content, project, repeat } = action.prevTask;
+      await handleUpdateTask(id, { status, priority, assignee, due, title, content, project, repeat: repeat || null }, false);
       showNotification(`Reverted: "${action.prevTask.title}" restored`);
     }
   };
@@ -514,6 +541,7 @@ export default function App() {
       priority,
       assignee,
       ...(newTaskData.due ? { due: newTaskData.due } : {}),
+      ...(newTaskData.repeat && parseRepeat(newTaskData.repeat) ? { repeat: newTaskData.repeat.trim() } : {}),
       ...(newTaskData.email_ref ? { email_ref: newTaskData.email_ref } : {}),
       ...(newTaskData.email_sender ? { email_sender: newTaskData.email_sender } : {})
     };
@@ -530,6 +558,7 @@ export default function App() {
             project: projectName,
             priority,
             due: newTaskData.due || null,
+            repeat: newTaskData.repeat || null,
             assignee,
             isAtomic: newTaskData.isAtomic !== undefined ? newTaskData.isAtomic : true,
             email_ref: newTaskData.email_ref || null,

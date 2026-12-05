@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import RepeatBadge from './RepeatBadge';
 import { Search, Flame, CheckCircle2, Circle, Bot, ExternalLink, Columns, Edit2, Check, Calendar, FileText, Hash, Folder, RotateCcw, ArrowUp, ArrowDown, ArrowUpDown, Layers, ChevronDown, ChevronRight, Mail } from 'lucide-react';
 
 const AVAILABLE_COLUMNS = [
@@ -352,7 +353,7 @@ export default function TaskTableView({ tasks, onUpdateStatus, onOpenEdit }) {
         )}
 
         {/* Due Date Column */}
-        {renderTd('due', <span className="text-slate-400 font-mono">{t.due || '—'}</span>)}
+        {renderTd('due', <span className="text-slate-400 font-mono inline-flex items-center gap-2">{t.due || '—'}{t.repeat && <RepeatBadge repeat={t.repeat} className="font-sans text-[11px]" />}</span>)}
 
         {/* Completed Date Column */}
         {renderTd(

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toLocalDateStr } from '../utils/dates';
+import RepeatBadge from './RepeatBadge';
 import {
   Clock,
   Flame,
@@ -552,6 +553,7 @@ function TimelineTaskCard({
                 • {formatRelativeDate(task.due)} ({task.due})
               </span>
             )}
+            {task.repeat && <RepeatBadge repeat={task.repeat} className="text-slate-400" />}
           </div>
         </div>
       </div>

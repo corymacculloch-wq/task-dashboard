@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { toLocalDateStr } from '../../utils/dates';
 import { Plus, Calendar, Flag, Bot, User, X } from 'lucide-react';
+import { REPEAT_PRESETS, describeRepeat } from '../../utils/recurrence';
 
 export default function TodoistInlineComposer({
   onCreateTask,
@@ -14,6 +15,7 @@ export default function TodoistInlineComposer({
   const [description, setDescription] = useState('');
   const [project, setProject] = useState(defaultProject);
   const [due, setDue] = useState(defaultDue);
+  const [repeat, setRepeat] = useState('');
   const [priority, setPriority] = useState('medium');
   const [assignee, setAssignee] = useState('cory');
 
@@ -49,6 +51,7 @@ export default function TodoistInlineComposer({
       description: description.trim(),
       project: project || 'General',
       due: due || undefined,
+      repeat: repeat || undefined,
       priority: priority || 'medium',
       assignee: assignee || 'cory',
       status: 'todo'
@@ -57,6 +60,7 @@ export default function TodoistInlineComposer({
     // Reset inputs for rapid sequential entry
     setTitle('');
     setDescription('');
+    setRepeat('');
     // Keep project and due context for fast logging of multiple tasks
     setTimeout(() => titleInputRef.current?.focus(), 50);
   };
@@ -220,6 +224,27 @@ export default function TodoistInlineComposer({
             <option value="high">P1 (High)</option>
           </select>
         </div>
+
+        {/* Repeat Selector */}
+        <select
+          value={repeat}
+          onChange={(e) => setRepeat(e.target.value)}
+          title="Repeat: completing moves the due date to the next occurrence"
+          className={`px-2 py-1 rounded text-xs border outline-none font-medium ${
+            repeat
+              ? 'text-teal-400 border-teal-500/40 bg-teal-950/20'
+              : isLight
+              ? 'bg-gray-100 border-gray-200 text-gray-600'
+              : 'bg-[#2a2a2a] border-[#383838] text-gray-400'
+          }`}
+        >
+          <option value="">No repeat</option>
+          {REPEAT_PRESETS.map((p) => (
+            <option key={p} value={p}>
+              {describeRepeat(p)}
+            </option>
+          ))}
+        </select>
 
         {/* Assignee Toggle */}
         <button

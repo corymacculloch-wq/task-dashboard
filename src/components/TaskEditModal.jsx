@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { toLocalDateStr } from '../utils/dates';
-import { X, Save, Edit2, Flame, Calendar, User, Tag, FileText, CheckSquare, CheckCircle2, Mail, ExternalLink } from 'lucide-react';
+import { X, Save, Edit2, Flame, Calendar, User, Tag, FileText, CheckSquare, CheckCircle2, Mail, ExternalLink, Repeat } from 'lucide-react';
+import { REPEAT_PRESETS, describeRepeat, isValidRepeat } from '../utils/recurrence';
 
 export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSave, onConfirmPromote, existingProjects: passedProjects = ['General'] }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('medium');
   const [due, setDue] = useState('');
+  const [repeat, setRepeat] = useState('');
   const [assignee, setAssignee] = useState('');
   const [project, setProject] = useState('General');
   const [existingProjects, setExistingProjects] = useState(['General']);
@@ -23,6 +25,7 @@ export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSav
       setDescription(task.description || '');
       setPriority(task.priority || 'medium');
       setDue(task.due || '');
+      setRepeat(task.repeat || '');
       setAssignee(task.owner || task.assignee || '');
       setProject(task.project || 'General');
       setStatus(task.status || 'todo');
@@ -45,6 +48,8 @@ export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSav
 
   if (!isOpen || !task) return null;
 
+  const repeatInvalid = repeat.trim() !== '' && !isValidRepeat(repeat);
+
   const handleToggleCompleted = () => {
     const isNowDone = status !== 'done';
     const newStatus = isNowDone ? 'done' : 'todo';
@@ -59,6 +64,7 @@ export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSav
 
   const handleSave = (e) => {
     if (e) e.preventDefault();
+    if (repeatInvalid) return;
     const updates = {
       title,
       description,
@@ -66,6 +72,7 @@ export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSav
       completed: completedDate || null,
       priority,
       due: due || null,
+      repeat: repeat.trim() || null,
       assignee: assignee || null,
       project,
       email_ref: emailRef.trim() || null,
@@ -352,6 +359,35 @@ export default function TaskEditModal({ isOpen, onClose, task, onSaveTask, onSav
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Repeat */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-[#8ab4f8] uppercase tracking-wider flex items-center gap-1">
+              <Repeat className="w-3.5 h-3.5 text-[#8ab4f8]" /> Repeat
+            </label>
+            <input
+              type="text"
+              list="repeat-presets"
+              value={repeat}
+              onChange={(e) => setRepeat(e.target.value)}
+              placeholder="e.g. every year, every 3 months"
+              className={`w-full bg-[#131314] text-slate-200 text-xs px-3.5 py-2.5 rounded-xl border focus:outline-none ${
+                repeatInvalid ? 'border-amber-500 focus:border-amber-400' : 'border-[#3c4043] focus:border-[#8ab4f8]'
+              }`}
+            />
+            <datalist id="repeat-presets">
+              {REPEAT_PRESETS.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+            <p className={`text-[10px] ${repeatInvalid ? 'text-amber-400' : 'text-slate-500'}`}>
+              {repeatInvalid
+                ? 'Not understood. Try "every month", "every 2 weeks", "every monday" or "every! 3 months".'
+                : repeat.trim()
+                ? `${describeRepeat(repeat)}. Completing moves the due date forward.`
+                : 'Leave empty for a one-off task. "every!" counts from the day you complete it.'}
+            </p>
           </div>
 
           {/* Assignee */}
